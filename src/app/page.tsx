@@ -49,6 +49,9 @@ export default function Home() {
             <a href="#how-it-works" className="hover:text-white">
               How it works
             </a>
+            <a href="#privacy" className="hover:text-white">
+              Privacy
+            </a>
             <a
               href="https://github.com"
               target="_blank"
@@ -128,7 +131,7 @@ export default function Home() {
                 dashboard.”
               </p>
               <div className="mt-5 flex items-center justify-between text-xs">
-                <span className="text-slate-400">Example completeness</span>
+                <span className="text-slate-400">Example readiness</span>
                 <span className="font-bold text-blue-300">45 / 100</span>
               </div>
               <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-white/10">
@@ -224,6 +227,59 @@ export default function Home() {
                 </div>
               </div>
             ))}
+          </div>
+        </section>
+        <section id="privacy" className="border-t border-white/10 py-16">
+          <p className="text-sm font-semibold uppercase tracking-[.18em] text-blue-400">
+            Privacy
+          </p>
+          <h2 className="mt-3 text-3xl font-bold sm:text-4xl">
+            What happens to your report.
+          </h2>
+          <div className="mt-8 grid gap-6 text-sm leading-7 text-slate-400 md:grid-cols-2">
+            <div>
+              <h3 className="font-semibold text-slate-200">
+                Sent to Google Gemini
+              </h3>
+              <p className="mt-2">
+                The description, expected behavior, environment, and any
+                refinement answers you submit are sent from the PatchProof
+                server to Google&apos;s Gemini API so a report can be generated.
+                They are not processed only inside your browser.
+              </p>
+            </div>
+            <div>
+              <h3 className="font-semibold text-slate-200">
+                Not stored by PatchProof
+              </h3>
+              <p className="mt-2">
+                PatchProof has no database and does not save your report text
+                after the request completes. Google&apos;s own handling of API
+                requests is governed by its terms and policies. We make no
+                promise about how long Google retains request content or whether
+                it can be deleted on request.
+              </p>
+            </div>
+            <div>
+              <h3 className="font-semibold text-slate-200">
+                Avoid sensitive content
+              </h3>
+              <p className="mt-2">
+                Do not submit passwords, API keys, access tokens, personal data,
+                customer records, or private source code. Redact logs and
+                screenshots before pasting them.
+              </p>
+            </div>
+            <div>
+              <h3 className="font-semibold text-slate-200">
+                Server-side key
+              </h3>
+              <p className="mt-2">
+                The Gemini API key is read only on the server and is never sent
+                to the browser. Requests are rate limited, and server logs omit
+                report content and credentials.
+              </p>
+            </div>
           </div>
         </section>
         <section className="my-10 rounded-3xl border border-blue-400/20 bg-gradient-to-r from-blue-600/20 to-indigo-500/10 px-8 py-12 text-center">

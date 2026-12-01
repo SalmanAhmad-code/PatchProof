@@ -6,11 +6,13 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "typecheck": "tsc --noEmit",
+    "test": "node --import tsx --test src/lib/ai-errors.test.ts src/lib/gemini.test.ts src/lib/rate-limit.test.ts src/lib/request.test.ts src/lib/client-request.test.ts src/lib/scoring.test.ts src/lib/refinement.test.ts src/lib/markdown-format.test.ts src/lib/markdown.test.ts src/lib/report-export.test.ts"
   },
   "dependencies": {
     "@google/genai": "^2.30.0",
-    "next": "16.4.2",
+    "next": "16.4.6",
     "react": "19.3.0",
     "react-dom": "19.3.0",
     "zod": "^4.6.7"
@@ -21,8 +23,9 @@
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^9",
-    "eslint-config-next": "16.4.2",
+    "eslint-config-next": "16.4.6",
     "tailwindcss": "^4",
+    "tsx": "^4.23.15",
     "typescript": "^5"
   }
 }

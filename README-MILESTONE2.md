@@ -1,14 +1,38 @@
 # PatchProof — Milestone 2
 
-1. From your existing project directory, install dependencies:
-   `npm install @google/genai zod`
-2. Copy the included `src` folder into your existing `src` folder (merge, replace `src/app/analyze/page.tsx`). Do **not** delete the landing page.
-3. Copy `.env.example` to `.env.local`, and replace the placeholder with a Gemini API key from Google AI Studio.
-4. Start with `npm run dev` and open `http://localhost:3000/analyze`.
-5. Check with `npx tsc --noEmit`, `npm run lint`, `npm run build`.
+The milestone 2 implementation is included in the main application. See
+[`README.md`](./README.md) for current setup and architecture details.
 
-Never expose `GEMINI_API_KEY` with `NEXT_PUBLIC_`, in client components, or in GitHub.
+Included in this milestone:
 
-For a public hackathon deployment, add rate limiting and abuse controls before publishing: unauthenticated API calls can consume your paid or free Gemini quota. This starter deliberately does not claim to have rate limiting.
+- `/analyze` form for description, expected behavior, and environment
+- `POST /api/analyze` server route using `@google/genai`
+- Zod validation for request input and model output
+- Deterministic 0–100 Report Readiness Score with category breakdown and tests
+- User-controlled refinement flow with stable question IDs and Zod validation
+- Responsive developer dashboard with readiness, facts, expected vs actual
+  behavior, missing information, follow-up questions, reproduction steps,
+  environment/evidence, and unverified hypotheses kept visually distinct
+- Interactive test checklist that records only what the user marked; PatchProof
+  never claims to have run a test
+- Copy, preview, and download exports for the full report, checklist, and
+  reproduction steps, including user checklist marks; empty sections are marked
+  not provided and untrusted text is escaped
 
-The completeness score is a deterministic heuristic, not a validated quality metric. Gemini output is validated using Zod, but it can still be wrong. Review all results.
+Operational notes:
+
+- `GEMINI_API_KEY` is server-only. Never expose it with `NEXT_PUBLIC_`, in a
+  client component, or in a commit. It is never returned in a response and is
+  redacted from logs.
+- Request bodies are size-limited, JSON-only, and validated with strict Zod
+  schemas. Provider errors are mapped to safe status codes and messages.
+- Rate limiting is per client. The default in-memory backend is per-instance and
+  not globally reliable on serverless or multi-instance deployments; configure
+  Upstash Redis for those environments. There is still no authentication.
+- Report content is sent from the server to Google's Gemini API. PatchProof does
+  not persist it. Google's own retention and deletion behavior is governed by
+  its terms; this project makes no claim about it.
+- The Report Readiness Score measures input completeness, not correctness,
+  confidence, severity, or whether a bug is fixed.
+- Gemini output is validated with Zod but can still be wrong. Review all
+  results.

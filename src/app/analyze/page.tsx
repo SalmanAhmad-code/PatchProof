@@ -1,47 +1,29 @@
 "use client";
 
 import Link from "next/link";
-import { useState, type FormEvent } from "react";
-import type { Analysis } from "@/lib/schemas";
+import { useRef, useState, type FormEvent } from "react";
+import { ReportDashboard } from "./report-dashboard";
+import type {
+  RefinementAnswer,
+  RefinementQuestionId,
+} from "@/lib/refinement-types";
+import {
+  getErrorMessage,
+  postJson,
+} from "@/lib/client-request";
+import type {
+  Analysis,
+  BugInput,
+} from "@/lib/schemas";
 
 const inputClass =
   "mt-2 w-full rounded-xl border border-white/15 bg-white/5 p-4 text-white outline-none placeholder:text-slate-500 focus:border-blue-400";
 
-function toMarkdown(data: Analysis) {
-  return [
-    `# ${data.title}`,
-    "",
-    "## Summary",
-    data.summary,
-    "",
-    "## User-reported facts",
-    ...data.confirmedFacts.map((f) => `- ${f.statement} (${f.sourceField})`),
-    "",
-    "## Missing information",
-    ...data.missingInformation.map(
-      (x) => `- **${x.priority}:** ${x.question} — ${x.reason}`,
-    ),
-    "",
-    "## Suggested reproduction steps",
-    ...data.reproductionSteps.map(
-      (x, i) => `${i + 1}. ${x.instruction} *(${x.evidenceLevel})*`,
-    ),
-    "",
-    "## Unverified possible causes",
-    ...data.possibleCauses.map(
-      (x) => `- ${x.hypothesis} — Verify: ${x.verificationMethod}`,
-    ),
-    "",
-    "## Suggested test checklist",
-    ...data.testChecklist.map(
-      (x) => `- [ ] ${x.test} — Expected: ${x.expectedResult}`,
-    ),
-    "",
-    `**Completeness:** ${data.completeness.score}/100 (heuristic)`,
-    "",
-    `> ${data.disclaimer}`,
-  ].join("\n");
-}
+type RefinementPayload = {
+  input: BugInput;
+  answers: RefinementAnswer[];
+  originalFacts: Analysis["confirmedFacts"];
+};
 
 export default function AnalyzePage() {
   const [description, setDescription] = useState("");
@@ -50,42 +32,148 @@ export default function AnalyzePage() {
   const [result, setResult] = useState<Analysis | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
-  const [copied, setCopied] = useState(false);
+  const [checkedTests, setCheckedTests] = useState<Record<string, boolean>>({});
+  const [answers, setAnswers] = useState<Record<string, string>>({});
+  const [refining, setRefining] = useState(false);
+  const [refineError, setRefineError] = useState("");
+  const [refineNotice, setRefineNotice] = useState("");
+  const [refinementOpen, setRefinementOpen] = useState(true);
+  const [lastRefinement, setLastRefinement] =
+    useState<RefinementPayload | null>(null);
+  const analyzingRef = useRef(false);
+  const refiningRef = useRef(false);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (analyzingRef.current) return;
+
+    analyzingRef.current = true;
     setError("");
-    setResult(null);
     setLoading(true);
-    setCopied(false);
+
     try {
-      const response = await fetch("/api/analyze", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ description, expected, environment }),
+      const data = await postJson<Analysis>("/api/analyze", {
+        description,
+        expected,
+        environment,
       });
-      const data = await response.json();
-      if (!response.ok)
-        throw new Error(data.error ?? "Unable to analyze report");
-      setResult(data as Analysis);
+      setResult(data);
+      setCheckedTests({});
+      setAnswers({});
+      setRefineError("");
+      setRefineNotice("");
+      setRefinementOpen(true);
+      setLastRefinement(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Something went wrong");
+      setError(getErrorMessage(err, "Something went wrong"));
     } finally {
+      analyzingRef.current = false;
       setLoading(false);
     }
   }
-  async function copyReport() {
-    if (!result) return;
+
+  async function submitRefinement(payload: RefinementPayload) {
+    if (refiningRef.current) return;
+
+    refiningRef.current = true;
+    setRefining(true);
+    setRefineError("");
+    setRefineNotice("");
+    setLastRefinement(payload);
+
     try {
-      await navigator.clipboard.writeText(toMarkdown(result));
-      setCopied(true);
-    } catch {
-      setError("Clipboard access failed. Try another browser or HTTPS.");
+      const data = await postJson<Analysis>("/api/refine", payload);
+
+      setResult(data);
+      setAnswers({});
+      setLastRefinement(null);
+      setCheckedTests((current) => {
+        const next: Record<string, boolean> = {};
+        for (const item of data.testChecklist) {
+          if (current[item.test]) next[item.test] = true;
+        }
+        return next;
+      });
+      setRefineNotice(
+        "Report updated with the details you provided. The readiness score was recalculated from your input and answers only.",
+      );
+    } catch (err) {
+      setRefineError(
+        getErrorMessage(err, "Unable to refine the report. Please retry."),
+      );
+    } finally {
+      refiningRef.current = false;
+      setRefining(false);
     }
   }
+
+  function handleRefine(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!result || refiningRef.current) return;
+
+    const newAnswers = result.refinementQuestions
+      .map((question) => ({
+        questionId: question.id,
+        answer: (answers[question.id] ?? "").trim(),
+      }))
+      .filter((answer) => answer.answer.length > 0);
+
+    if (newAnswers.length === 0) {
+      setRefineError("Add at least one answer, or choose Skip all.");
+      return;
+    }
+
+    const answersById = new Map<RefinementQuestionId, string>();
+    for (const fact of result.refinementFacts) {
+      answersById.set(fact.questionId, fact.statement);
+    }
+    for (const answer of newAnswers) {
+      answersById.set(answer.questionId, answer.answer);
+    }
+
+    const input = result.originalInput ?? {
+      description,
+      expected,
+      environment,
+    };
+
+    void submitRefinement({
+      input,
+      answers: [...answersById].map(([questionId, answer]) => ({
+        questionId,
+        answer,
+      })),
+      originalFacts: result.confirmedFacts,
+    });
+  }
+
+  function handleSkipAll() {
+    setAnswers({});
+    setRefinementOpen(false);
+    setRefineError("");
+    setLastRefinement(null);
+    setRefineNotice("Refinement skipped. The current report is unchanged.");
+  }
+
+  function openRefinement() {
+    setRefinementOpen(true);
+    window.setTimeout(() => {
+      document
+        .getElementById("refinement")
+        ?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }, 0);
+  }
+
+  function toggleTest(test: string) {
+    setCheckedTests((current) => ({
+      ...current,
+      [test]: !current[test],
+    }));
+  }
+
   return (
     <main className="min-h-screen bg-[#080e1b] px-5 py-10 text-white">
-      <div className="mx-auto max-w-4xl">
+      <div className="mx-auto max-w-6xl">
         <Link href="/" className="text-sm text-blue-400 hover:text-blue-300">
           ← Back to PatchProof
         </Link>
@@ -132,8 +220,14 @@ export default function AnalyzePage() {
             />
           </label>
           <p className="text-xs text-slate-400">
-            Avoid including passwords, tokens, personal data, or private source
-            code.
+            Your description, expected behavior, environment, and any refinement
+            answers are sent to Google&apos;s Gemini API to generate the report.
+            Do not include passwords, tokens, personal data, or private source
+            code. See the{" "}
+            <Link href="/#privacy" className="text-blue-400 hover:text-blue-300">
+              privacy note
+            </Link>{" "}
+            for details, including how Google may process this content.
           </p>
           <button
             disabled={loading || description.trim().length < 15}
@@ -150,93 +244,34 @@ export default function AnalyzePage() {
             </p>
           )}
         </form>
+
         {result && (
-          <section aria-live="polite" className="mt-10 space-y-6">
-            <div className="flex flex-wrap items-start justify-between gap-4">
-              <div>
-                <p className="text-sm font-semibold uppercase tracking-widest text-blue-400">
-                  Analysis result
-                </p>
-                <h2 className="mt-2 text-2xl font-bold">{result.title}</h2>
-                <p className="mt-2 text-slate-300">{result.summary}</p>
-              </div>
-              <button
-                onClick={copyReport}
-                className="rounded-xl border border-blue-400/40 px-4 py-2 text-blue-300 hover:bg-blue-500/10"
-              >
-                {copied ? "Copied!" : "Copy GitHub Markdown"}
-              </button>
-            </div>
-            <div className="rounded-xl border border-white/10 bg-white/5 p-5">
-              <div className="flex justify-between gap-2">
-                <strong>Report completeness</strong>
-                <span>{result.completeness.score}/100</span>
-              </div>
-              <div className="mt-3 h-2 overflow-hidden rounded-full bg-slate-700">
-                <div
-                  className="h-full rounded-full bg-blue-500"
-                  style={{ width: `${result.completeness.score}%` }}
-                />
-              </div>
-              <p className="mt-2 text-xs text-slate-400">
-                Rule-based information score, not bug severity or AI confidence.
-                Status: {result.status.replaceAll("_", " ")}.
-              </p>
-            </div>
-            <ReportSection
-              title="User-reported facts"
-              items={result.confirmedFacts.map(
-                (x) => `${x.statement} (${x.sourceField})`,
-              )}
-            />
-            <ReportSection
-              title="Missing information"
-              items={result.missingInformation.map(
-                (x) => `[${x.priority}] ${x.question} — ${x.reason}`,
-              )}
-            />
-            <ReportSection
-              title="Suggested reproduction steps"
-              items={result.reproductionSteps.map(
-                (x, i) => `${i + 1}. ${x.instruction} (${x.evidenceLevel})`,
-              )}
-            />
-            <ReportSection
-              title="Possible causes — unverified"
-              items={result.possibleCauses.map(
-                (x) => `${x.hypothesis} — Check: ${x.verificationMethod}`,
-              )}
-            />
-            <ReportSection
-              title="Suggested test checklist"
-              items={result.testChecklist.map(
-                (x) => `${x.test} — Expected: ${x.expectedResult}`,
-              )}
-            />
-            <p className="rounded-xl border border-amber-500/20 bg-amber-500/10 p-4 text-sm text-amber-100">
-              {result.disclaimer}
-            </p>
-          </section>
+          <ReportDashboard
+            result={result}
+            checkedTests={checkedTests}
+            onToggleTest={toggleTest}
+            onOpenRefinement={openRefinement}
+            refinement={{
+              questions: result.refinementQuestions,
+              answers,
+              onAnswer: (questionId, value) =>
+                setAnswers((current) => ({ ...current, [questionId]: value })),
+              onSubmit: handleRefine,
+              onSkipAll: handleSkipAll,
+              onRetry: () => {
+                if (lastRefinement) void submitRefinement(lastRefinement);
+              },
+              canRetry: lastRefinement !== null,
+              onToggle: () => setRefinementOpen(true),
+              refining,
+              error: refineError,
+              notice: refineNotice,
+              open: refinementOpen,
+              answeredCount: result.refinementFacts.length,
+            }}
+          />
         )}
       </div>
     </main>
-  );
-}
-function ReportSection({ title, items }: { title: string; items: string[] }) {
-  return (
-    <section className="rounded-2xl border border-white/10 bg-white/[.03] p-6">
-      <h3 className="text-lg font-semibold">{title}</h3>
-      {items.length ? (
-        <ul className="mt-4 space-y-3 text-sm leading-6 text-slate-300">
-          {items.map((item, i) => (
-            <li key={i} className="border-l-2 border-blue-400/40 pl-3">
-              {item}
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <p className="mt-3 text-sm text-slate-400">None identified.</p>
-      )}
-    </section>
   );
 }
