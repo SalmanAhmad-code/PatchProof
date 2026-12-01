@@ -399,10 +399,10 @@ has no database and does not store report text after the request completes.
 Google's handling of API requests is governed by its own terms and policies;
 this project makes no claim about Google's retention or deletion behavior.
 
-The API key is read from `GEMINI_API_KEY` only on the server, is never included
-in responses, and is redacted from error logs. Server logs record only a bounded
-error name, status, code, and redacted message — never report content, prompts,
-or provider payloads.
+The API key is read from `GEMINI_API_KEY` only on the server and is never
+returned in API responses; an accidental exact echo is redacted. Server logs
+record only a bounded error name, status, and code — never exception messages,
+report content, prompts, or provider payloads.
 
 Do not submit passwords, tokens, personal data, customer records, or private
 source code.

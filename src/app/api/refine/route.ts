@@ -1,10 +1,10 @@
-import { NextResponse } from "next/server";
 import { AiResponseError } from "@/lib/ai-errors";
 import {
   NO_STORE_HEADERS,
   aiErrorResponse,
   enforceRateLimit,
   errorResponse,
+  safeJsonResponse,
 } from "@/lib/api-errors";
 import {
   MAX_REQUEST_BYTES,
@@ -101,7 +101,8 @@ export async function POST(request: Request) {
       analysis,
     });
 
-    return NextResponse.json(refined, {
+    return safeJsonResponse(refined, {
+      status: 200,
       headers: {
         ...NO_STORE_HEADERS,
         ...rateLimitHeaders(rateLimit.result),

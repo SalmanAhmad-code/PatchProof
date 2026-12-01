@@ -1,10 +1,10 @@
-import { NextResponse } from "next/server";
 import { AiResponseError } from "@/lib/ai-errors";
 import {
   NO_STORE_HEADERS,
   aiErrorResponse,
   enforceRateLimit,
   errorResponse,
+  safeJsonResponse,
 } from "@/lib/api-errors";
 import {
   MAX_REQUEST_BYTES,
@@ -100,7 +100,7 @@ export async function POST(request: Request) {
     }
     const completeness = calculateCompleteness(parsed.data);
     const readiness = scoreReport(parsed.data);
-    return NextResponse.json(
+    return safeJsonResponse(
       {
         ...analysis,
         confirmedFacts,
@@ -117,6 +117,7 @@ export async function POST(request: Request) {
           "Based on user-reported information. No bug was reproduced and no tests were executed. Possible causes are unverified AI hypotheses; user-reported facts are extracted from the submitted text and are not independently verified.",
       },
       {
+        status: 200,
         headers: {
           ...NO_STORE_HEADERS,
           ...rateLimitHeaders(rateLimit.result),

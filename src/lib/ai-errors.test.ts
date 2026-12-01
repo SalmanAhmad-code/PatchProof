@@ -8,6 +8,7 @@ import {
   getRetryAfterSeconds,
   isNetworkError,
   logSafeError,
+  redactConfiguredApiKey,
 } from "./ai-errors";
 
 function providerError(
@@ -166,7 +167,7 @@ describe("error shape helpers", () => {
 });
 
 describe("safe logging", () => {
-  test("redacts the configured key and credential-like text", () => {
+  test("omits messages containing keys and credential-like text", () => {
     const lines: unknown[][] = [];
     const original = console.error;
     console.error = (...args: unknown[]) => {
@@ -188,7 +189,7 @@ describe("safe logging", () => {
     assert.doesNotMatch(serialized, /SECRET-VALUE-123/);
     assert.doesNotMatch(serialized, /abc123/);
     assert.doesNotMatch(serialized, /eyJhbGciOi/);
-    assert.match(serialized, /\[redacted\]/);
+    assert.doesNotMatch(serialized, /"message"/);
     assert.match(serialized, /test-context/);
   });
 
@@ -214,5 +215,43 @@ describe("safe logging", () => {
     const serialized = JSON.stringify(lines);
     assert.doesNotMatch(serialized, /hunter2/);
     assert.match(serialized, /"status":400/);
+    assert.doesNotMatch(serialized, /"message"/);
+  });
+
+  test("omits arbitrary local exception messages from logs", () => {
+    const lines: unknown[][] = [];
+    const original = console.error;
+    console.error = (...args: unknown[]) => {
+      lines.push(args);
+    };
+
+    try {
+      logSafeError("test-context", new Error("private bug report text"));
+    } finally {
+      console.error = original;
+    }
+
+    assert.doesNotMatch(JSON.stringify(lines), /private bug report text/);
+  });
+
+  test("redacts the configured key from nested response content", () => {
+    const previousKey = process.env.GEMINI_API_KEY;
+    process.env.GEMINI_API_KEY = "server-secret";
+
+    try {
+      assert.deepEqual(
+        redactConfiguredApiKey({
+          report: "Echo server-secret here",
+          nested: ["server-secret"],
+        }),
+        {
+          report: "Echo [redacted] here",
+          nested: ["[redacted]"],
+        },
+      );
+    } finally {
+      if (previousKey === undefined) delete process.env.GEMINI_API_KEY;
+      else process.env.GEMINI_API_KEY = previousKey;
+    }
   });
 });

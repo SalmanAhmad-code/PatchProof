@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import {
   classifyAiError,
   logSafeError,
+  redactConfiguredApiKey,
   type AiErrorCode,
 } from "./ai-errors";
 import {
@@ -38,11 +39,11 @@ export function errorResponse(
   }
 
   return NextResponse.json(
-    {
+    redactConfiguredApiKey({
       error: message,
       code,
       ...(retryAfterSeconds !== undefined ? { retryAfter: retryAfterSeconds } : {}),
-    },
+    }),
     { status, headers: responseHeaders },
   );
 }
@@ -99,4 +100,11 @@ export function aiErrorResponse(
     code: mapping.code satisfies AiErrorCode,
     retryAfterSeconds: mapping.retryAfterSeconds,
   });
+}
+
+export function safeJsonResponse(
+  body: unknown,
+  init: ResponseInit = {},
+) {
+  return NextResponse.json(redactConfiguredApiKey(body), init);
 }

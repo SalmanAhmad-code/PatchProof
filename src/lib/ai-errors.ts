@@ -288,7 +288,7 @@ export function classifyAiError(
 function redactSecrets(value: string, secret?: string) {
   let redacted = value;
 
-  if (secret && secret.length >= 8) {
+  if (secret) {
     redacted = redacted.split(secret).join("[redacted]");
   }
 
@@ -301,32 +301,47 @@ function redactSecrets(value: string, secret?: string) {
     .replace(/([?&](?:key|api_key|access_token)=)[^&\s]+/gi, "$1[redacted]");
 }
 
+export function redactConfiguredApiKey(value: unknown): unknown {
+  const apiKey = process.env.GEMINI_API_KEY?.trim();
+  if (!apiKey) return value;
+  const secret = apiKey;
+
+  function redact(value: unknown): unknown {
+    if (typeof value === "string") {
+      return value.split(secret).join("[redacted]");
+    }
+
+    if (Array.isArray(value)) {
+      return value.map(redact);
+    }
+
+    if (typeof value === "object" && value !== null) {
+      const result: Record<string, unknown> = {};
+      for (const [key, nestedValue] of Object.entries(value)) {
+        result[key.split(secret).join("[redacted]")] = redact(nestedValue);
+      }
+      return result;
+    }
+
+    return value;
+  }
+
+  return redact(value);
+}
+
 /**
- * Log only a bounded, redacted summary. Never log request bodies, prompts,
- * provider payloads, headers, or raw error objects. Provider errors can echo
- * parts of the submitted report, so only local errors and network failures
- * keep a message.
+ * Log bounded error metadata only. Never log messages, request bodies, prompts,
+ * provider payloads, headers, or raw error objects.
  */
 export function logSafeError(context: string, error: unknown) {
   const status = getErrorStatus(error);
-  const message =
-    error instanceof Error
-      ? error.message
-      : typeof error === "string"
-        ? error
-        : "Unknown error";
+  const apiKey = process.env.GEMINI_API_KEY?.trim();
+  const name = error instanceof Error ? error.name : typeof error;
+  const code = getErrorCode(error);
 
   console.error(context, {
-    name: error instanceof Error ? error.name : typeof error,
+    name: redactSecrets(name, apiKey).slice(0, 80),
     status,
-    code: getErrorCode(error),
-    ...(status === undefined
-      ? {
-          message: redactSecrets(
-            message,
-            process.env.GEMINI_API_KEY?.trim(),
-          ).slice(0, 300),
-        }
-      : {}),
+    ...(code ? { code: redactSecrets(code, apiKey).slice(0, 80) } : {}),
   });
 }
